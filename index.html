@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Enhanced Index – Gap Detection</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --surface-0: #f1efea;
+  --surface-1: #f7f6f3;
+  --surface-2: #ffffff;
+  --text-primary: #1a1a18;
+  --text-secondary: #5f5e5a;
+  --text-muted: #888780;
+  --border: rgba(0,0,0,0.1);
+  --border-strong: rgba(0,0,0,0.18);
+  --radius: 8px;
+  --fill-accent: #185fa5;
+  --fill-accent-hover: #0c447c;
+  --on-accent: #fff;
+  --bg-accent: #e6f1fb;
+  --text-accent: #185fa5;
+  --border-accent: #85b7eb;
+  --bg-warning: #faeeda;
+  --text-warning: #854f0b;
+  --border-warning: #ef9f27;
+  --bg-success: #eaf3de;
+  --text-success: #3b6d11;
+  --border-success: #97c459;
+  --fill-success: #639922;
+  --on-success: #fff;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface-0: #1c1c1a;
+    --surface-1: #242422;
+    --surface-2: #2e2e2b;
+    --text-primary: #f0ede6;
+    --text-secondary: #b4b2a9;
+    --text-muted: #888780;
+    --border: rgba(255,255,255,0.1);
+    --border-strong: rgba(255,255,255,0.18);
+    --fill-accent: #378add;
+    --fill-accent-hover: #185fa5;
+    --bg-accent: #042c53;
+    --text-accent: #85b7eb;
+    --border-accent: #185fa5;
+    --bg-warning: #412402;
+    --text-warning: #fac775;
+    --border-warning: #ba7517;
+    --bg-success: #173404;
+    --text-success: #c0dd97;
+    --border-success: #3b6d11;
+    --fill-success: #639922;
+  }
+}
+body { font-family: var(--font-sans); background: var(--surface-0); display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 24px; }
+.app { display: flex; height: 600px; width: 100%; max-width: 980px; border: 0.5px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface-0); box-shadow: 0 4px 24px rgba(0,0,0,0.08); }
+.sidebar { width: 220px; border-right: 0.5px solid var(--border); background: var(--surface-1); display: flex; flex-direction: column; flex-shrink: 0; }
+.sidebar-header { padding: 14px 16px; border-bottom: 0.5px solid var(--border); }
+.sidebar-header p { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.sidebar-title { font-size: 13px; font-weight: 500; color: var(--text-primary); }
+.tree { flex: 1; overflow-y: auto; padding: 8px 0; }
+.tree-item { display: flex; align-items: center; gap: 6px; padding: 5px 16px; font-size: 13px; color: var(--text-secondary); cursor: pointer; user-select: none; }
+.tree-item:hover { background: var(--surface-0); }
+.tree-item.active { background: var(--bg-accent); color: var(--text-accent); }
+.tree-item i { font-size: 15px; flex-shrink: 0; }
+.main { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+.topbar { padding: 12px 20px; border-bottom: 0.5px solid var(--border); display: flex; align-items: center; gap: 10px; background: var(--surface-2); }
+.topbar-title { font-size: 14px; font-weight: 500; color: var(--text-primary); flex: 1; }
+.topbar p { font-size: 12px; color: var(--text-muted); }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 13px; border-radius: var(--radius); cursor: pointer; border: 0.5px solid var(--border-strong); background: var(--surface-2); color: var(--text-primary); transition: background 0.1s; font-family: var(--font-sans); white-space: nowrap; }
+.btn:hover { background: var(--surface-1); }
+.btn.primary { background: var(--fill-accent); border-color: var(--fill-accent); color: var(--on-accent); }
+.btn.primary:hover { background: var(--fill-accent-hover); border-color: var(--fill-accent-hover); }
+.btn.success-btn { background: var(--fill-success); border-color: var(--fill-success); color: var(--on-success); }
+.btn.sm { padding: 4px 10px; font-size: 12px; }
+.btn i { font-size: 14px; }
+.content { flex: 1; overflow-y: auto; padding: 20px; }
+.section-label { font-size: 11px; font-weight: 500; color: var(--text-muted); letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 10px; }
+.index-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-bottom: 20px; }
+.folder-card { background: var(--surface-2); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 12px; cursor: pointer; transition: border-color 0.1s; }
+.folder-card:hover { border-color: var(--border-strong); }
+.folder-card i { font-size: 22px; color: var(--text-accent); display: block; margin-bottom: 6px; }
+.folder-card .name { font-size: 12px; font-weight: 500; color: var(--text-primary); }
+.folder-card .count { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.gap-banner { background: var(--bg-warning); border: 0.5px solid var(--border-warning); border-radius: var(--radius); padding: 12px 16px; display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.gap-banner i { font-size: 18px; color: var(--text-warning); flex-shrink: 0; }
+.gap-banner-text { flex: 1; font-size: 13px; color: var(--text-primary); }
+.gap-banner-text span { color: var(--text-warning); font-weight: 500; }
+.gap-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+.gap-item { background: var(--surface-2); border: 0.5px solid var(--border-warning); border-radius: var(--radius); padding: 12px 14px; display: flex; align-items: center; gap: 10px; }
+.gap-item.selected { border-color: var(--border-accent); background: var(--bg-accent); }
+.gap-item input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--fill-accent); flex-shrink: 0; cursor: pointer; }
+.gap-item i.folder { font-size: 17px; color: var(--text-warning); flex-shrink: 0; }
+.gap-item.selected i.folder { color: var(--text-accent); }
+.gap-item-info { flex: 1; min-width: 0; }
+.gap-item-info .name { font-size: 13px; font-weight: 500; color: var(--text-primary); }
+.gap-item-info .reason { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.gap-actions { display: flex; gap: 8px; align-items: center; padding-top: 4px; }
+.confirm-bar { background: var(--surface-2); border-top: 0.5px solid var(--border); padding: 12px 20px; display: flex; align-items: center; gap: 10px; }
+.confirm-bar p { font-size: 13px; color: var(--text-secondary); flex: 1; }
+.confirm-bar span { font-weight: 500; color: var(--text-primary); }
+.created-note { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: var(--bg-success); border: 0.5px solid var(--border-success); border-radius: var(--radius); font-size: 13px; color: var(--text-success); margin-bottom: 12px; }
+.created-note i { font-size: 16px; }
+.sidecar { width: 260px; border-left: 0.5px solid var(--border); display: flex; flex-direction: column; background: var(--surface-1); flex-shrink: 0; }
+.sidecar-header { padding: 12px 14px; border-bottom: 0.5px solid var(--border); display: flex; align-items: center; gap: 8px; }
+.sidecar-header i { font-size: 16px; color: var(--text-accent); }
+.sidecar-header span { font-size: 13px; font-weight: 500; color: var(--text-primary); flex: 1; }
+.sidecar-messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.msg { font-size: 12.5px; line-height: 1.5; }
+.msg.user { background: var(--surface-0); border: 0.5px solid var(--border); border-radius: 10px 10px 2px 10px; padding: 8px 10px; color: var(--text-primary); align-self: flex-end; max-width: 90%; }
+.msg.ai { color: var(--text-secondary); padding: 0 2px; }
+.msg.ai strong { color: var(--text-primary); font-weight: 500; }
+.sidecar-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--bg-accent); color: var(--text-accent); font-size: 11px; padding: 4px 10px; border-radius: 999px; margin: 2px 2px 2px 0; cursor: pointer; border: none; font-family: var(--font-sans); }
+.sidecar-chip:hover { opacity: 0.8; }
+.sidecar-input-row { padding: 10px; border-top: 0.5px solid var(--border); display: flex; gap: 6px; }
+.sidecar-input-row input { flex: 1; font-size: 12px; padding: 6px 10px; border-radius: var(--radius); border: 0.5px solid var(--border-strong); background: var(--surface-2); color: var(--text-primary); font-family: var(--font-sans); }
+.sidecar-input-row input:focus { outline: none; border-color: var(--border-accent); }
+.sidecar-input-row button { padding: 6px 10px; border-radius: var(--radius); border: 0.5px solid var(--fill-accent); background: var(--fill-accent); color: #fff; font-size: 12px; cursor: pointer; font-family: var(--font-sans); }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-title">Project Index</div>
+      <p>Meridian Capital — Series C</p>
+    </div>
+    <div class="tree" id="tree">
+      <div class="tree-item active"><i class="ti ti-folder"></i> Financials</div>
+      <div class="tree-item"><i class="ti ti-folder"></i> Legal</div>
+      <div class="tree-item"><i class="ti ti-folder"></i> Corporate</div>
+      <div class="tree-item"><i class="ti ti-folder"></i> Commercial</div>
+      <div class="tree-item"><i class="ti ti-folder"></i> Technology</div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="topbar">
+      <div>
+        <div class="topbar-title">Enhanced Index</div>
+        <p>5 folders · 142 files</p>
+      </div>
+      <button class="btn" id="check-btn" onclick="startCheck()">
+        <i class="ti ti-sparkles"></i> Check for missing folders
+      </button>
+    </div>
+
+    <div class="content">
+      <div id="view-normal">
+        <div class="section-label">Your folders</div>
+        <div class="index-grid">
+          <div class="folder-card"><i class="ti ti-folder-filled"></i><div class="name">Financials</div><div class="count">38 files</div></div>
+          <div class="folder-card"><i class="ti ti-folder-filled"></i><div class="name">Legal</div><div class="count">27 files</div></div>
+          <div class="folder-card"><i class="ti ti-folder-filled"></i><div class="name">Corporate</div><div class="count">19 files</div></div>
+          <div class="folder-card"><i class="ti ti-folder-filled"></i><div class="name">Commercial</div><div class="count">31 files</div></div>
+          <div class="folder-card"><i class="ti ti-folder-filled"></i><div class="name">Technology</div><div class="count">27 files</div></div>
+        </div>
+      </div>
+
+      <div id="view-gaps" class="hidden">
+        <div class="gap-banner">
+          <i class="ti ti-alert-triangle"></i>
+          <div class="gap-banner-text"><span>4 folders</span> missing for a Series C deal room</div>
+          <button class="btn sm" onclick="selectAll()">Select all</button>
+        </div>
+        <div class="section-label">Missing folders</div>
+        <div class="gap-list" id="gap-list">
+          <div class="gap-item">
+            <input type="checkbox" checked onchange="updateConfirm()">
+            <i class="ti ti-folder-plus folder"></i>
+            <div class="gap-item-info"><div class="name">Financials / 2024 Actuals</div><div class="reason">Expected for deals with 2023 files present</div></div>
+          </div>
+          <div class="gap-item">
+            <input type="checkbox" checked onchange="updateConfirm()">
+            <i class="ti ti-folder-plus folder"></i>
+            <div class="gap-item-info"><div class="name">Cap Table</div><div class="reason">Standard for equity fundraising deals</div></div>
+          </div>
+          <div class="gap-item">
+            <input type="checkbox" onchange="updateConfirm()">
+            <i class="ti ti-folder-plus folder"></i>
+            <div class="gap-item-info"><div class="name">IP & Patents</div><div class="reason">Common in tech sector Series C rooms</div></div>
+          </div>
+          <div class="gap-item">
+            <input type="checkbox" onchange="updateConfirm()">
+            <i class="ti ti-folder-plus folder"></i>
+            <div class="gap-item-info"><div class="name">Customer Contracts</div><div class="reason">Frequently requested by investors in diligence</div></div>
+          </div>
+        </div>
+        <div class="gap-actions">
+          <button class="btn primary" onclick="createFolders()">
+            <i class="ti ti-folder-plus"></i> <span id="create-label">Create 2 folders</span>
+          </button>
+          <button class="btn" onclick="dismissGaps()">Dismiss</button>
+        </div>
+      </div>
+
+      <div id="view-created" class="hidden">
+        <div class="created-note">
+          <i class="ti ti-circle-check"></i>
+          <span id="created-msg">2 folders created in your index</span>
+        </div>
+        <div class="section-label">Your folders</div>
+        <div class="index-grid" id="created-grid"></div>
+      </div>
+    </div>
+
+    <div class="confirm-bar hidden" id="confirm-bar">
+      <p>Create <span id="confirm-count">2</span> selected folders?</p>
+      <button class="btn primary sm" onclick="createFolders()"><i class="ti ti-folder-plus"></i> Create folders</button>
+      <button class="btn sm" onclick="dismissGaps()">Cancel</button>
+    </div>
+  </div>
+
+  <div class="sidecar">
+    <div class="sidecar-header">
+      <i class="ti ti-message-bolt"></i>
+      <span>Sidecar</span>
+    </div>
+    <div class="sidecar-messages" id="sidecar-msgs">
+      <div class="msg ai">Ask anything about this deal room, or try:</div>
+      <div>
+        <button class="sidecar-chip" onclick="sidecarTrigger('What folders am I missing?')"><i class="ti ti-sparkles" style="font-size:11px"></i> What folders am I missing?</button>
+        <button class="sidecar-chip" onclick="sidecarTrigger('Summarize my financials')"><i class="ti ti-sparkles" style="font-size:11px"></i> Summarize my financials</button>
+      </div>
+    </div>
+    <div class="sidecar-input-row">
+      <input type="text" id="sidecar-input" placeholder="Ask about this room…" onkeydown="if(event.key==='Enter')sendSidecar()">
+      <button onclick="sendSidecar()"><i class="ti ti-arrow-up"></i></button>
+    </div>
+  </div>
+</div>
+
+<script>
+const gaps = [
+  { name: 'Financials / 2024 Actuals' },
+  { name: 'Cap Table' },
+  { name: 'IP & Patents' },
+  { name: 'Customer Contracts' }
+];
+const existingFolders = [
+  { name: 'Financials', count: '38 files' },
+  { name: 'Legal', count: '27 files' },
+  { name: 'Corporate', count: '19 files' },
+  { name: 'Commercial', count: '31 files' },
+  { name: 'Technology', count: '27 files' }
+];
+
+function startCheck() {
+  document.getElementById('view-normal').classList.add('hidden');
+  document.getElementById('view-gaps').classList.remove('hidden');
+  document.getElementById('confirm-bar').classList.remove('hidden');
+  document.getElementById('check-btn').classList.add('hidden');
+  addSidecarMsg('user', 'What folders am I missing?');
+  setTimeout(() => {
+    addSidecarMsg('ai', '<strong>4 folders</strong> are missing for a typical Series C room. Select which ones to create.');
+    addSidecarChips();
+  }, 600);
+  updateConfirm();
+}
+
+function sidecarTrigger(text) {
+  if (text === 'What folders am I missing?') { startCheck(); return; }
+  addSidecarMsg('user', text);
+  setTimeout(() => addSidecarMsg('ai', 'I can see 38 financial documents across 3 fiscal years. The most recent complete year is 2023.'), 600);
+}
+
+function sendSidecar() {
+  const inp = document.getElementById('sidecar-input');
+  const val = inp.value.trim();
+  if (!val) return;
+  inp.value = '';
+  if (val.toLowerCase().includes('missing') || val.toLowerCase().includes('folder')) { sidecarTrigger('What folders am I missing?'); return; }
+  addSidecarMsg('user', val);
+  setTimeout(() => addSidecarMsg('ai', 'Got it. Try asking about missing folders or document completeness.'), 600);
+}
+
+function addSidecarMsg(role, html) {
+  const msgs = document.getElementById('sidecar-msgs');
+  const el = document.createElement('div');
+  el.className = 'msg ' + role;
+  el.innerHTML = html;
+  msgs.appendChild(el);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function addSidecarChips() {
+  const msgs = document.getElementById('sidecar-msgs');
+  const el = document.createElement('div');
+  el.innerHTML = '<button class="sidecar-chip" onclick="createFolders()"><i class="ti ti-folder-plus" style="font-size:11px"></i> Create selected folders</button>';
+  msgs.appendChild(el);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function getChecked() {
+  return [...document.querySelectorAll('#gap-list input[type=checkbox]')].filter(c => c.checked);
+}
+
+function updateConfirm() {
+  const n = getChecked().length;
+  document.getElementById('confirm-count').textContent = n;
+  document.getElementById('create-label').textContent = 'Create ' + n + (n === 1 ? ' folder' : ' folders');
+  document.querySelectorAll('#gap-list .gap-item').forEach(item => {
+    item.classList.toggle('selected', item.querySelector('input').checked);
+  });
+}
+
+function selectAll() {
+  document.querySelectorAll('#gap-list input[type=checkbox]').forEach(c => c.checked = true);
+  updateConfirm();
+}
+
+function createFolders() {
+  const allBoxes = [...document.querySelectorAll('#gap-list input[type=checkbox]')];
+  const created = allBoxes.map((c, i) => c.checked ? gaps[i] : null).filter(Boolean);
+  const n = created.length;
+  document.getElementById('view-gaps').classList.add('hidden');
+  document.getElementById('confirm-bar').classList.add('hidden');
+  document.getElementById('view-created').classList.remove('hidden');
+  document.getElementById('check-btn').classList.remove('hidden');
+  document.getElementById('created-msg').textContent = n + (n === 1 ? ' folder' : ' folders') + ' created in your index';
+  const grid = document.getElementById('created-grid');
+  grid.innerHTML = '';
+  existingFolders.forEach(f => {
+    grid.innerHTML += `<div class="folder-card"><i class="ti ti-folder-filled"></i><div class="name">${f.name}</div><div class="count">${f.count}</div></div>`;
+  });
+  created.forEach(f => {
+    grid.innerHTML += `<div class="folder-card" style="border-color:var(--border-success)"><i class="ti ti-folder-filled" style="color:var(--text-success)"></i><div class="name">${f.name}</div><div class="count">0 files</div></div>`;
+    const t = document.createElement('div');
+    t.className = 'tree-item';
+    t.innerHTML = `<i class="ti ti-folder"></i> ${f.name}`;
+    document.getElementById('tree').appendChild(t);
+  });
+  addSidecarMsg('ai', `<strong>${n} folder${n === 1 ? '' : 's'} created.</strong> They're now live in your index — ready for documents.`);
+}
+
+function dismissGaps() {
+  document.getElementById('view-gaps').classList.add('hidden');
+  document.getElementById('confirm-bar').classList.add('hidden');
+  document.getElementById('view-normal').classList.remove('hidden');
+  document.getElementById('check-btn').classList.remove('hidden');
+}
+</script>
+</body>
+</html>
